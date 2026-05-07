@@ -1,0 +1,6 @@
+{
+  "name": "QuickGroce - Premium Quick Commerce",
+  "description": "A high-performance, vibrant grocery delivery platform with 10-minute delivery, smooth animations, and Google Maps integration.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["E-commerce", "Real-time tracking", "Maps integration"]
+}

@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Primitive Definitions
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Test connection path
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // 2. Validation Blueprints
+    function isValidProductStats(data) {
+      return data.keys().hasAll(['rating', 'reviewCount']) && 
+             data.keys().size() == 2 &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             data.reviewCount is number && data.reviewCount >= 0;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['productId', 'userId', 'userName', 'rating', 'comment', 'createdAt']) &&
+             data.keys().size() == 6 &&
+             data.productId is string && data.productId.size() <= 128 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.userName is string && data.userName.size() <= 100 &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() <= 2000 &&
+             data.createdAt is timestamp;
+    }
+
+    // 1. The Master Gate & Collections
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true; // Public catalog
+      
+      // Allow updates to stats
+      allow write: if isSignedIn() && isValidProductStats(incoming());
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(reviewId);
+        allow list: if true; // Public reviews
+        
+        allow create: if isSignedIn() && 
+                        isValidReview(incoming()) &&
+                        incoming().userId == request.auth.uid &&
+                        incoming().productId == productId &&
+                        incoming().createdAt == request.time;
+                        
+        allow update: if isSignedIn() &&
+                        isValidReview(incoming()) &&
+                        isOwner(existing().userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().productId == existing().productId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['comment', 'rating']);
+                        
+        allow delete: if isOwner(existing().userId);
+      }
+    }
+  }
+}
